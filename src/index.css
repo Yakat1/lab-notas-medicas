@@ -252,13 +252,15 @@ textarea {
   .desktop-subtab {
     flex: 1;
     height: 42px;
+    padding: 0 8px;
     border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 6px;
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
+    white-space: nowrap;
     color: var(--text-secondary);
     transition: all 0.15s ease;
   }
@@ -290,8 +292,9 @@ textarea {
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
 }
 
@@ -303,9 +306,13 @@ textarea {
   justify-content: center;
   gap: 3px;
   min-height: 52px;
-  border-radius: 12px;
+  min-width: 0;
+  padding: 4px 2px;
+  border-radius: 10px;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 10px;
+  line-height: 1.1;
+  text-align: center;
   font-weight: 600;
   transition: color 0.15s ease, background 0.15s ease;
 }
@@ -317,15 +324,15 @@ textarea {
 
 .nav-badge {
   position: absolute;
-  top: 4px;
-  right: calc(50% - 22px);
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  top: 3px;
+  right: calc(50% - 20px);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
   border-radius: 999px;
   background: var(--primary);
   color: #ffffff;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -335,6 +342,10 @@ textarea {
 
 .nav-badge.warn {
   background: var(--neg-text);
+}
+
+.nav-badge.ok {
+  background: var(--teal);
 }
 
 /* Cards & Form Controls */
@@ -1318,6 +1329,42 @@ textarea {
 .history-btns {
   display: flex;
   gap: 7px;
+}
+
+/* Diagnostic impression & backup utilities */
+.dx-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.storage-status-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--pos-bg);
+  border: 1px solid var(--pos-border);
+  color: var(--pos-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.storage-status-box.warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.backup-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 /* Toast */

@@ -1,20 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BookmarkPlus,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
+  Database,
+  Download,
   FileText,
   History,
   Mic,
   MicOff,
   RotateCcw,
   Share2,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
-import { NoteFormat, SavedNote } from '../types/clinical';
+import {
+  NoteFormat,
+  SavedNote,
+  StorageStatusInfo,
+} from '../types/clinical';
 
 interface NoteEditorProps {
   generatedText: string;
@@ -22,6 +31,7 @@ interface NoteEditorProps {
   hasUnderlyingChanges: boolean;
   format: NoteFormat;
   history: SavedNote[];
+  storageInfo: StorageStatusInfo;
   onChangeFormat: (format: NoteFormat) => void;
   onManualChange: (text: string) => void;
   onRegenerate: () => void;
@@ -29,6 +39,8 @@ interface NoteEditorProps {
   onSaveHistory: (text: string) => void;
   onLoadHistoryNote: (note: SavedNote) => void;
   onDeleteHistoryNote: (id: string) => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
   onResetAll: () => void;
 }
 
@@ -60,6 +72,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   hasUnderlyingChanges,
   format,
   history,
+  storageInfo,
   onChangeFormat,
   onManualChange,
   onRegenerate,
@@ -67,13 +80,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onSaveHistory,
   onLoadHistoryNote,
   onDeleteHistoryNote,
+  onExportBackup,
+  onImportBackup,
   onResetAll,
 }) => {
   const [showHistory, setShowHistory] = useState(false);
+  const [showStorage, setShowStorage] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [copiedLocal, setCopiedLocal] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const displayedText = manualText !== null ? manualText : generatedText;
 
@@ -356,6 +373,88 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </div>
               ))
             )}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <button
+          type="button"
+          className="collapse-toggle"
+          onClick={() => setShowStorage((v) => !v)}
+        >
+          <span className="section-title">
+            <Database size={18} color="#0f6cbd" />
+            Almacenamiento y respaldo
+          </span>
+          {showStorage ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+        </button>
+
+        {showStorage && (
+          <div>
+            {storageInfo.storageAvailable || storageInfo.indexedDbAvailable ? (
+              <div className="storage-status-box">
+                <ShieldCheck size={17} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  Guardado doble activo en este dispositivo (
+                  {storageInfo.indexedDbAvailable
+                    ? 'IndexedDB + localStorage'
+                    : 'localStorage'}
+                  {storageInfo.persisted ? ' · almacenamiento persistente' : ''}
+                  ).
+                </span>
+              </div>
+            ) : (
+              <div className="storage-status-box warn">
+                <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  El navegador bloqueó el almacenamiento local (posible modo
+                  incógnito). Exporta un respaldo antes de cerrar.
+                </span>
+              </div>
+            )}
+
+            <div className="backup-actions-row">
+              <button
+                type="button"
+                className="btn-secondary-lg"
+                style={{ fontSize: 13 }}
+                onClick={onExportBackup}
+              >
+                <Download size={16} />
+                Exportar respaldo
+              </button>
+
+              <button
+                type="button"
+                className="btn-secondary-lg"
+                style={{ fontSize: 13 }}
+                onClick={() => importInputRef.current?.click()}
+              >
+                <Upload size={16} />
+                Importar respaldo
+              </button>
+
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    onImportBackup(file);
+                    e.target.value = '';
+                  }
+                }}
+              />
+            </div>
+
+            <p className="section-subtitle" style={{ marginTop: 10 }}>
+              En celular, abre la app en Safari o Chrome normal y usa{' '}
+              <strong>Agregar a pantalla de inicio</strong> para conservar tus
+              datos sin borrados automáticos.
+            </p>
           </div>
         )}
       </section>

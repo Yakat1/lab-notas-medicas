@@ -11,6 +11,7 @@ export interface VitalsInfo {
 }
 
 export interface PatientInfo {
+  name: string;
   age: string;
   ageUnit: AgeUnit;
   sex: Sex;
@@ -75,6 +76,7 @@ export interface DraftData {
   patient: PatientInfo;
   chipSelections: Record<string, ChipSelection>;
   bodyFindings: Record<string, BodyFinding>;
+  diagnosticImpression: string;
   format: NoteFormat;
   manualText: string | null;
 }
@@ -87,10 +89,26 @@ export interface SavedNote {
   patient: PatientInfo;
   chipSelections: Record<string, ChipSelection>;
   bodyFindings: Record<string, BodyFinding>;
+  diagnosticImpression: string;
   format: NoteFormat;
 }
 
+export interface BackupPayload {
+  version: 1;
+  exportedAt: string;
+  chips: ClinicalChip[];
+  history: SavedNote[];
+  draft?: DraftData;
+}
+
+export interface StorageStatusInfo {
+  persisted: boolean;
+  storageAvailable: boolean;
+  indexedDbAvailable: boolean;
+}
+
 export const EMPTY_PATIENT: PatientInfo = {
+  name: '',
   age: '',
   ageUnit: 'años',
   sex: '',

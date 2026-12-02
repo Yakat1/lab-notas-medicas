@@ -124,20 +124,26 @@ export function generateClinicalNote(
   chips: ClinicalChip[],
   chipSelections: Record<string, ChipSelection>,
   bodyFindings: Record<string, BodyFinding>,
+  diagnosticImpression: string,
   format: NoteFormat
 ): string {
   // 1. Header / Demographics
+  const patientName = patient.name.trim();
   const demoParts: string[] = [];
   if (patient.sex === 'femenino') demoParts.push('Paciente femenino');
   else if (patient.sex === 'masculino') demoParts.push('Paciente masculino');
   else demoParts.push('Paciente');
+
+  if (format === 'narrativa' && patientName) {
+    demoParts[0] = `${demoParts[0]} ${patientName}`;
+  }
 
   const ageStr = formatAge(patient.age, patient.ageUnit);
   if (ageStr) {
     demoParts[0] = `${demoParts[0]} de ${ageStr}`;
   }
 
-  if (patient.identifier.trim()) {
+  if (format === 'narrativa' && patient.identifier.trim()) {
     demoParts[0] = `${demoParts[0]} [${patient.identifier.trim()}]`;
   }
 
@@ -147,7 +153,9 @@ export function generateClinicalNote(
   }
 
   const complaint = patient.chiefComplaint.trim();
+  const dx = diagnosticImpression.trim();
   const hasDemographics =
+    Boolean(patientName) ||
     Boolean(patient.sex) ||
     Boolean(ageStr) ||
     Boolean(admissionStr) ||
@@ -181,6 +189,7 @@ export function generateClinicalNote(
   const hasAnything =
     hasDemographics ||
     Boolean(vitalsStr) ||
+    Boolean(dx) ||
     bodyLines.length > 0 ||
     Object.values(byCat).some((c) => c.pos.length > 0 || c.neg.length > 0);
 
@@ -192,11 +201,19 @@ export function generateClinicalNote(
     const sections: string[] = [];
 
     // Identificación
+    const presLines: string[] = [];
+    if (patientName || patient.identifier.trim()) {
+      const idParts: string[] = [];
+      if (patientName) idParts.push(`Nombre: ${patientName}`);
+      if (patient.identifier.trim()) idParts.push(patient.identifier.trim());
+      presLines.push(idParts.join(' · '));
+    }
     let introLine = demoParts.join(', ');
     if (complaint) {
       introLine += ` por ${complaint.charAt(0).toLowerCase() + complaint.slice(1)}`;
     }
-    sections.push(`PRESENTACIÓN:\n${introLine}.`);
+    presLines.push(`${introLine}.`);
+    sections.push(`PRESENTACIÓN:\n${presLines.join('\n')}`);
 
     // Antecedentes
     const appAll = [...byCat.antecedentes.pos, ...byCat.antecedentes.neg];
@@ -228,6 +245,11 @@ export function generateClinicalNote(
     if (bodyLines.length > 0) {
       const bullets = bodyLines.map((l) => `• ${l}`).join('\n');
       sections.push(`EXPLORACIÓN POR REGIONES:\n${bullets}`);
+    }
+
+    // Impresión diagnóstica
+    if (dx) {
+      sections.push(`IMPRESIÓN DIAGNÓSTICA:\n${dx}`);
     }
 
     // Plan
@@ -304,7 +326,12 @@ export function generateClinicalNote(
     paragraphs.push(p3Sentences.join(' '));
   }
 
-  // Paragraph 4: Plan
+  // Paragraph 4: Impresión diagnóstica
+  if (dx) {
+    paragraphs.push(`Impresión diagnóstica:\n${dx}`);
+  }
+
+  // Paragraph 5: Plan
   const planAll = [...byCat.plan.pos, ...byCat.plan.neg];
   if (planAll.length > 0) {
     paragraphs.push(`Plan: ${planAll.join(', ')}.`);

@@ -54,6 +54,21 @@ export const PatientForm: React.FC<PatientFormProps> = ({
         </div>
 
         <div className="field-group">
+          <label className="field-label" htmlFor="patient-name">
+            Nombre del paciente (opcional)
+          </label>
+          <input
+            id="patient-name"
+            className="input"
+            type="text"
+            autoComplete="name"
+            placeholder="Ej. María González López"
+            value={patient.name}
+            onChange={(e) => updateField('name', e.target.value)}
+          />
+        </div>
+
+        <div className="field-group">
           <label className="field-label" htmlFor="patient-age">
             Edad
           </label>
@@ -147,13 +162,13 @@ export const PatientForm: React.FC<PatientFormProps> = ({
 
         <div className="field-group">
           <label className="field-label" htmlFor="patient-id">
-            Cama / Iniciales (opcional)
+            Cama / Expediente (opcional)
           </label>
           <input
             id="patient-id"
             className="input"
             type="text"
-            placeholder="Ej. Cama 4 / J.M.G."
+            placeholder="Ej. Cama 4 / Exp. 12345"
             value={patient.identifier}
             onChange={(e) => updateField('identifier', e.target.value)}
           />

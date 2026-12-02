@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ClipboardCheck,
   Copy,
   FileText,
   ListChecks,
@@ -17,13 +18,17 @@ import {
   NoteFormat,
   PatientInfo,
   SavedNote,
+  StorageStatusInfo,
 } from './types/clinical';
 import { COMMON_NEGATIVE_IDS } from './data/defaultChips';
 import { generateClinicalNote } from './utils/noteGenerator';
 import {
+  createBackupJson,
+  hydrateFromIndexedDB,
   loadChips,
   loadDraft,
   loadHistory,
+  parseBackupJson,
   saveChips,
   saveDraft,
   saveHistory,
@@ -31,10 +36,11 @@ import {
 import { PatientForm } from './components/PatientForm';
 import { ChipBoard } from './components/ChipBoard';
 import { BodyMap } from './components/BodyMap';
+import { DiagnosticImpression } from './components/DiagnosticImpression';
 import { NoteEditor } from './components/NoteEditor';
 
-type MobileTab = 'paciente' | 'puntos' | 'cuerpo' | 'nota';
-type DesktopLeftTab = 'paciente' | 'puntos' | 'cuerpo';
+type MobileTab = 'paciente' | 'puntos' | 'cuerpo' | 'diagnostico' | 'nota';
+type DesktopLeftTab = 'paciente' | 'puntos' | 'cuerpo' | 'diagnostico';
 
 async function copyTextWithFallback(text: string): Promise<boolean> {
   if (!text) return false;
@@ -75,6 +81,9 @@ export function App() {
   const [bodyFindings, setBodyFindings] = useState<Record<string, BodyFinding>>(
     initialDraft.bodyFindings
   );
+  const [diagnosticImpression, setDiagnosticImpression] = useState<string>(
+    initialDraft.diagnosticImpression
+  );
   const [format, setFormat] = useState<NoteFormat>(initialDraft.format);
   const [manualText, setManualText] = useState<string | null>(
     initialDraft.manualText
@@ -83,6 +92,11 @@ export function App() {
     null
   );
   const [history, setHistory] = useState<SavedNote[]>(() => loadHistory());
+  const [storageInfo, setStorageInfo] = useState<StorageStatusInfo>({
+    persisted: false,
+    storageAvailable: true,
+    indexedDbAvailable: typeof indexedDB !== 'undefined',
+  });
 
   const [mobileTab, setMobileTab] = useState<MobileTab>('paciente');
   const [toast, setToast] = useState<string | null>(null);
@@ -100,6 +114,27 @@ export function App() {
   };
 
   useEffect(() => {
+    let active = true;
+    void hydrateFromIndexedDB().then((res) => {
+      if (!active) return;
+      setStorageInfo(res.status);
+      if (res.recoveredChips) setChips(res.recoveredChips);
+      if (res.recoveredHistory) setHistory(res.recoveredHistory);
+      if (res.recoveredDraft) {
+        setPatient(res.recoveredDraft.patient);
+        setChipSelections(res.recoveredDraft.chipSelections);
+        setBodyFindings(res.recoveredDraft.bodyFindings);
+        setDiagnosticImpression(res.recoveredDraft.diagnosticImpression);
+        setFormat(res.recoveredDraft.format);
+        setManualText(res.recoveredDraft.manualText);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     saveChips(chips);
   }, [chips]);
 
@@ -108,10 +143,11 @@ export function App() {
       patient,
       chipSelections,
       bodyFindings,
+      diagnosticImpression,
       format,
       manualText,
     });
-  }, [patient, chipSelections, bodyFindings, format, manualText]);
+  }, [patient, chipSelections, bodyFindings, diagnosticImpression, format, manualText]);
 
   useEffect(() => {
     saveHistory(history);
@@ -124,9 +160,10 @@ export function App() {
         chips,
         chipSelections,
         bodyFindings,
+        diagnosticImpression,
         format
       ),
-    [patient, chips, chipSelections, bodyFindings, format]
+    [patient, chips, chipSelections, bodyFindings, diagnosticImpression, format]
   );
 
   const activeNoteText = manualText !== null ? manualText : generatedText;
@@ -159,10 +196,17 @@ export function App() {
     [bodyFindings]
   );
 
+  const hasDx = Boolean(diagnosticImpression.trim());
+
   const totalItemsCount =
     activeChipsCount +
     bodyCount +
-    (patient.age || patient.sex || patient.admission || patient.chiefComplaint
+    (hasDx ? 1 : 0) +
+    (patient.name ||
+    patient.age ||
+    patient.sex ||
+    patient.admission ||
+    patient.chiefComplaint
       ? 1
       : 0);
 
@@ -270,6 +314,7 @@ export function App() {
   };
 
   const handleSaveToHistory = (text: string) => {
+    const cleanName = patient.name.trim();
     const sexTag =
       patient.sex === 'femenino'
         ? 'Fem'
@@ -278,7 +323,9 @@ export function App() {
           : 'Paciente';
     const ageTag = patient.age ? ` ${patient.age} ${patient.ageUnit}` : '';
     const idTag = patient.identifier ? ` · ${patient.identifier}` : '';
-    const title = `${sexTag}${ageTag}${idTag}`;
+    const title = cleanName
+      ? `${cleanName}${ageTag ? ` ·${ageTag}` : ''}${idTag}`
+      : `${sexTag}${ageTag}${idTag}`;
 
     const entry: SavedNote = {
       id: `note-${Date.now()}`,
@@ -288,10 +335,11 @@ export function App() {
       patient,
       chipSelections,
       bodyFindings,
+      diagnosticImpression,
       format,
     };
 
-    setHistory((prev) => [entry, ...prev].slice(0, 30));
+    setHistory((prev) => [entry, ...prev].slice(0, 100));
     showToast('Nota guardada en historial del turno');
   };
 
@@ -299,6 +347,7 @@ export function App() {
     setPatient(note.patient);
     setChipSelections(note.chipSelections);
     setBodyFindings(note.bodyFindings);
+    setDiagnosticImpression(note.diagnosticImpression || '');
     setFormat(note.format);
     setManualBaseGenerated(
       generateClinicalNote(
@@ -306,6 +355,7 @@ export function App() {
         chips,
         note.chipSelections,
         note.bodyFindings,
+        note.diagnosticImpression || '',
         note.format
       )
     );
@@ -317,10 +367,68 @@ export function App() {
     setHistory((prev) => prev.filter((n) => n.id !== id));
   };
 
+  const handleExportBackup = () => {
+    const json = createBackupJson(chips, history, {
+      patient,
+      chipSelections,
+      bodyFindings,
+      diagnosticImpression,
+      format,
+      manualText,
+    });
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateStr = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `notamed-respaldo-${dateStr}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Respaldo descargado');
+  };
+
+  const handleImportBackup = async (file: File) => {
+    try {
+      const raw = await file.text();
+      const parsed = parseBackupJson(raw);
+      if (!parsed) {
+        showToast('El archivo no es un respaldo válido de NotaMed');
+        return;
+      }
+      if (parsed.chips.length > 0) {
+        setChips(parsed.chips);
+      }
+      setHistory((prev) => {
+        const seenIds = new Set(prev.map((n) => n.id));
+        const merged = [...prev];
+        for (const item of parsed.history) {
+          if (!seenIds.has(item.id)) {
+            merged.push(item);
+          }
+        }
+        return merged.slice(0, 100);
+      });
+      if (parsed.draft) {
+        setPatient(parsed.draft.patient);
+        setChipSelections(parsed.draft.chipSelections);
+        setBodyFindings(parsed.draft.bodyFindings);
+        setDiagnosticImpression(parsed.draft.diagnosticImpression);
+        setFormat(parsed.draft.format);
+        setManualText(parsed.draft.manualText);
+      }
+      showToast('Respaldo restaurado correctamente');
+    } catch {
+      showToast('No se pudo leer el archivo de respaldo');
+    }
+  };
+
   const handleResetAll = () => {
     setPatient(EMPTY_PATIENT);
     setChipSelections({});
     setBodyFindings({});
+    setDiagnosticImpression('');
     setManualText(null);
     setManualBaseGenerated(null);
     showToast('Lista para un nuevo paciente');
@@ -369,7 +477,7 @@ export function App() {
               className={`desktop-subtab ${desktopLeftTab === 'paciente' ? 'active' : ''}`}
               onClick={() => setMobileTab('paciente')}
             >
-              <UserRound size={17} />
+              <UserRound size={16} />
               1. Paciente
             </button>
             <button
@@ -379,7 +487,7 @@ export function App() {
               className={`desktop-subtab ${desktopLeftTab === 'puntos' ? 'active' : ''}`}
               onClick={() => setMobileTab('puntos')}
             >
-              <ListChecks size={17} />
+              <ListChecks size={16} />
               2. Puntos ({activeChipsCount})
             </button>
             <button
@@ -389,8 +497,18 @@ export function App() {
               className={`desktop-subtab ${desktopLeftTab === 'cuerpo' ? 'active' : ''}`}
               onClick={() => setMobileTab('cuerpo')}
             >
-              <PersonStanding size={17} />
+              <PersonStanding size={16} />
               3. Cuerpo ({bodyCount})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={desktopLeftTab === 'diagnostico'}
+              className={`desktop-subtab ${desktopLeftTab === 'diagnostico' ? 'active' : ''}`}
+              onClick={() => setMobileTab('diagnostico')}
+            >
+              <ClipboardCheck size={16} />
+              4. Impresión diagnóstica
             </button>
           </div>
 
@@ -421,6 +539,13 @@ export function App() {
               />
             )}
 
+            {desktopLeftTab === 'diagnostico' && (
+              <DiagnosticImpression
+                value={diagnosticImpression}
+                onChange={setDiagnosticImpression}
+              />
+            )}
+
             {mobileTab === 'nota' && (
               <div className="mobile-only-block">
                 <NoteEditor
@@ -429,6 +554,7 @@ export function App() {
                   hasUnderlyingChanges={hasUnderlyingChanges}
                   format={format}
                   history={history}
+                  storageInfo={storageInfo}
                   onChangeFormat={(f) => {
                     setFormat(f);
                     if (manualText !== null) {
@@ -442,6 +568,8 @@ export function App() {
                   onSaveHistory={handleSaveToHistory}
                   onLoadHistoryNote={handleLoadHistoryNote}
                   onDeleteHistoryNote={handleDeleteHistoryNote}
+                  onExportBackup={handleExportBackup}
+                  onImportBackup={handleImportBackup}
                   onResetAll={handleResetAll}
                 />
               </div>
@@ -456,6 +584,7 @@ export function App() {
             hasUnderlyingChanges={hasUnderlyingChanges}
             format={format}
             history={history}
+            storageInfo={storageInfo}
             onChangeFormat={(f) => {
               setFormat(f);
               if (manualText !== null) {
@@ -469,6 +598,8 @@ export function App() {
             onSaveHistory={handleSaveToHistory}
             onLoadHistoryNote={handleLoadHistoryNote}
             onDeleteHistoryNote={handleDeleteHistoryNote}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
             onResetAll={handleResetAll}
           />
         </aside>
@@ -480,7 +611,7 @@ export function App() {
           className={`bottom-nav-btn ${mobileTab === 'paciente' ? 'active' : ''}`}
           onClick={() => setMobileTab('paciente')}
         >
-          <UserRound size={20} />
+          <UserRound size={19} />
           <span>Paciente</span>
         </button>
 
@@ -489,7 +620,7 @@ export function App() {
           className={`bottom-nav-btn ${mobileTab === 'puntos' ? 'active' : ''}`}
           onClick={() => setMobileTab('puntos')}
         >
-          <ListChecks size={20} />
+          <ListChecks size={19} />
           <span>Puntos</span>
           {activeChipsCount > 0 && (
             <span className="nav-badge">{activeChipsCount}</span>
@@ -501,7 +632,7 @@ export function App() {
           className={`bottom-nav-btn ${mobileTab === 'cuerpo' ? 'active' : ''}`}
           onClick={() => setMobileTab('cuerpo')}
         >
-          <PersonStanding size={20} />
+          <PersonStanding size={19} />
           <span>Cuerpo</span>
           {bodyCount > 0 && (
             <span className="nav-badge warn">{bodyCount}</span>
@@ -510,10 +641,20 @@ export function App() {
 
         <button
           type="button"
+          className={`bottom-nav-btn ${mobileTab === 'diagnostico' ? 'active' : ''}`}
+          onClick={() => setMobileTab('diagnostico')}
+        >
+          <ClipboardCheck size={19} />
+          <span>Impresión diagnóstica</span>
+          {hasDx && <span className="nav-badge ok">✓</span>}
+        </button>
+
+        <button
+          type="button"
           className={`bottom-nav-btn ${mobileTab === 'nota' ? 'active' : ''}`}
           onClick={() => setMobileTab('nota')}
         >
-          <FileText size={20} />
+          <FileText size={19} />
           <span>Nota</span>
         </button>
       </nav>
